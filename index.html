@@ -10,13 +10,13 @@
 <style>
 :root{--bg:#16131c;--panel:#221d2b;--text:#e9e2d0;--dim:#9a90a8;--hp:#4fb85a;--ar:#3774c8;--xp:#d8484f;--gold:#e0b84a;--smith:#c7783a}
 *{box-sizing:border-box}
-@font-face{font-family:Yodaka;src:url(yodaka.woff) format("woff");font-display:swap}
+@font-face{font-family:Yodaka;src:url(yodaka.woff?v=3) format("woff");font-display:swap}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-family:Yodaka,system-ui,"Hiragino Sans","Yu Gothic UI",sans-serif;-webkit-user-select:none;user-select:none;overscroll-behavior:none}
 #app{max-width:520px;margin:0 auto;padding:10px 16px 16px;display:flex;flex-direction:column;gap:8px}
 header{display:flex;justify-content:space-between;align-items:center}
 h1{font-size:20px;margin:0;letter-spacing:.1em}
-.stat{font-size:19.5px;color:var(--dim);display:flex;align-items:center;gap:6px}
-.stat b{color:#6ec3ff;font-size:22.5px;margin-right:12px}
+.stat{font-size:29px;color:var(--dim);display:flex;align-items:center;gap:6px;flex:1;min-width:0;overflow:hidden;white-space:nowrap}
+.stat b{color:#fff;font-size:1.154em;margin-right:.6em}
 img.ic{vertical-align:middle;display:inline-block}
 .bars{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px 8px}
 .bar{position:relative;height:33px;background:#0e0c12;border-radius:5px}
@@ -25,9 +25,9 @@ img.ic{vertical-align:middle;display:inline-block}
 @keyframes pulse{0%{transform:scale(1)}35%{transform:scale(1.04);filter:brightness(1.7)}100%{transform:scale(1)}}
 #fx{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:5}
 .bar em[data-ic]{margin:-6px -4px -6px -6px}
-.bar span{position:absolute;inset:0;font-size:15px;font-weight:bold;padding:0 8px 0 3px;display:flex;justify-content:space-between;align-items:center;text-shadow:0 1px 2px #000;white-space:nowrap}
+.bar span{position:absolute;inset:0;font-size:22.5px;font-weight:bold;padding:0 8px 0 3px;display:flex;justify-content:space-between;align-items:center;text-shadow:0 1px 2px #000;white-space:nowrap}
 .bar em{font-style:normal;display:flex;align-items:center}
-.bar em.tx{padding:0 3px;color:#fff;font-size:13px}
+.bar em.tx{padding:0 3px;color:#fff;font-size:.867em}
 .bar.wide{grid-column:1/4}
 #cv{width:100%;aspect-ratio:1/1;touch-action:none;border-radius:8px;background:#0e0c12;display:block}
 #info{min-height:40px;font-size:15px;text-align:center;color:var(--dim);display:flex;align-items:center;justify-content:center;flex-wrap:wrap;gap:4px 14px}
@@ -82,7 +82,7 @@ button:hover{background:#2d2638}
     <div class="bar wide"><i id="bAr" style="background:var(--ar)"></i><span><em data-ic="shield"></em><em id="tAr"></em></span></div>
     <div class="bar"><i id="bXp" style="background:var(--xp)"></i><span><em class="tx">EXP</em><em id="tXp"></em></span></div>
     <div class="bar"><i id="bGo" style="background:var(--gold)"></i><span><em data-ic="coin"></em><em id="tGo"></em></span></div>
-    <div class="bar"><i id="bSm" style="background:var(--smith)"></i><span><em data-ic="sword"></em><em id="tSm"></em></span></div>
+    <div class="bar"><i id="bSm" style="background:var(--smith)"></i><span><em data-ic="smith"></em><em id="tSm"></em></span></div>
   </div>
   <canvas id="cv"></canvas>
   <div id="info"></div>
@@ -198,7 +198,7 @@ function barTarget(id){const bar=document.getElementById(id).parentElement,em=ba
 function addFlyer(kind,c,barId,delay){const s=cellScreen(c.x,c.y),t=barTarget(barId);
   flyers.push({kind,sx:s.x,sy:s.y,tx:t.x,ty:t.y,bar:t.bar,age:-delay,dur:.45,kx:s.x+(t.x-s.x)*.15+(Math.random()-.5)*cs*1.2,ky:Math.min(s.y,t.y)-cs*.4-Math.random()*cs*.6})}
 function burst(d){const sc=cellScreen(d.x,d.y),hue=(280+d.t.lvl*37)%360;
-  const cols=[`hsl(${hue},40%,38%)`,`hsl(${hue},50%,55%)`,`hsl(${hue},35%,25%)`,'#d8cfb8','#f4ecd2'];const n=d.t.boss?40:26;
+  const cols=[`hsl(${hue},48%,50%)`,`hsl(${hue},55%,66%)`,`hsl(${hue},40%,34%)`,'#d8cfb8','#f4ecd2'];const n=d.t.boss?40:26;
   for(let i=0;i<n;i++){const a=Math.random()*Math.PI*2,sp=cs*(2+Math.random()*4.5);
     parts.push({x:sc.x+(Math.random()-.5)*cs*.4,y:sc.y+(Math.random()-.5)*cs*.4,vx:Math.cos(a)*sp,vy:Math.sin(a)*sp-cs*2.2,s:cs*(.08+Math.random()*.11),c:cols[i%cols.length],life:0,max:.55+Math.random()*.4,r:Math.random()*6,vr:(Math.random()-.5)*14})}}
 function resize(){
@@ -255,13 +255,13 @@ function preview(){
   const r=evalChain(path),p=S.p,ok=path.length>=3;
   let s='';
   if(r.g==='sword')s=`<span>DMG <b>${r.dmg}</b></span><span>KO <b>${r.kills.size}</b>/${r.enemies.length}</span>`;
-  if(r.g==='shield'){const g=r.n*p.shieldPow,room=p.maxArmor-p.armor;s=`<span>${ic('shield',0,22)}<b>+${Math.min(g,room)}</b></span>`+(g>room?`<span>${ic('sword',0,22)}<b>+${g-room}</b></span>`:'')}
+  if(r.g==='shield'){const g=r.n*p.shieldPow,room=p.maxArmor-p.armor;s=`<span>${ic('shield',0,22)}<b>+${Math.min(g,room)}</b></span>`+(g>room?`<span>${ic('smith',0,22)}<b>+${g-room}</b></span>`:'')}
   if(r.g==='potion')s=`<span>${ic('potion',0,22)}<b>+${Math.min(r.n*p.heal,p.maxHp-p.hp)}</b></span>`;
   if(r.g==='coin')s=`<span>${ic('coin',0,22)}<b>+${r.n*p.coinVal}</b></span>`;
   setInfo(`<span>×<b>${r.n}</b>${ok?'':' / 3'}</span>`+(ok?s:''));
 }
 function setInfo(h){$('info').innerHTML=h}
-function idleInfo(){setInfo(`<span>${ic('sword',1,24)}${ic('sword',1,24)}${ic('sword',1,24)}</span><span><b>3+</b></span>`)}
+function idleInfo(){setInfo("")}
 
 /* ---------- turn ---------- */
 function addFloat(x,y,text,color,icon){floats.push({x,y,text,color,icon,life:1})}
@@ -290,7 +290,7 @@ function resolve(){
      const toArmor=r.g==='shield'?Math.ceil(Math.max(0,p.maxArmor-p.armor)/p.shieldPow):r.n;
      path.forEach((c,i)=>addFlyer(r.g,c,(r.g==='shield'&&i>=toArmor)?'bSm':bar,i*.05));fxWait=Math.max(fxWait,.12)}
     if(r.g==='shield'){const g=r.n*p.shieldPow,room=p.maxArmor-p.armor,add=Math.min(g,room);p.armor+=add;p.smith+=g-add;
-      addFloat(lc.x,lc.y,'+'+add,'#8fc0ff','shield');if(g>add)addFloat(lc.x,lc.y+.5,'+'+(g-add),'#e0a070','sword')}
+      addFloat(lc.x,lc.y,'+'+add,'#8fc0ff','shield');if(g>add)addFloat(lc.x,lc.y+.5,'+'+(g-add),'#e0a070','smith')}
     if(r.g==='potion'){const h=r.n*p.heal,add=Math.min(h,p.maxHp-p.hp);p.hp+=add;S.score+=h-add;addFloat(lc.x,lc.y,'+'+add,'#7fe08a','potion')}
     if(r.g==='coin'){const g=r.n*p.coinVal;p.gold+=g;S.score+=g;addFloat(lc.x,lc.y,'+'+g,'#f0d27a','coin')}
   }
@@ -382,34 +382,36 @@ function ensureMoves(msg){
 
 /* ---------- upgrades ----------
    e: [icon, framed, text]  framed=1 は「盤面のタイル1枚ごと」 */
+/* 強化の表記は「変化前→変化後」。n× はタイル1枚あたりの値（n＝つないだ枚数） */
+const NX=(a,d)=>`n×${a} → n×${a+d}`,TO=(a,d)=>`${a} → ${a+d}`,MX=(a,d)=>`MAX ${a} → ${a+d}`;
 const UP={
   lv:{title:'LEVEL UP',icon:null,list:[
-    {e:p=>[['potion',0,'MAX +10'],['potion',0,'FULL']],f:p=>{p.maxHp+=10;p.hp=p.maxHp}},
-    {e:p=>[['fist',0,'+1']],f:p=>p.baseAtk++},
-    {e:p=>[['sword',1,'+1']],f:p=>p.swordDmg++},
-    {e:p=>[['potion',1,'+1']],f:p=>p.heal++},
+    {e:p=>[['potion',0,MX(p.maxHp,10)],['potion',0,'FULL']],f:p=>{p.maxHp+=10;p.hp=p.maxHp}},
+    {e:p=>[['fist',0,TO(p.baseAtk,1)]],f:p=>p.baseAtk++},
+    {e:p=>[['sword',1,NX(p.swordDmg,1)]],f:p=>p.swordDmg++},
+    {e:p=>[['potion',1,NX(p.heal,1)]],f:p=>p.heal++},
     {e:p=>[['potion',0,'+'+Math.ceil(p.maxHp/2)],['shield',0,'FULL']],f:p=>{p.hp=Math.min(p.maxHp,p.hp+Math.ceil(p.maxHp/2));p.armor=p.maxArmor}},
   ]},
   shop:{title:'SHOP',icon:'coin',list:[
-    {e:p=>[['shield',0,'MAX +2'],['shield',0,'FULL']],f:p=>{p.maxArmor+=2;p.armor=p.maxArmor}},
-    {e:p=>[['shield',1,'+1']],f:p=>p.shieldPow++},
+    {e:p=>[['shield',0,MX(p.maxArmor,2)],['shield',0,'FULL']],f:p=>{p.maxArmor+=2;p.armor=p.maxArmor}},
+    {e:p=>[['shield',1,NX(p.shieldPow,1)]],f:p=>p.shieldPow++},
     {e:p=>[['potion',0,'FULL']],f:p=>p.hp=p.maxHp},
-    {e:p=>[['coin',1,'+1']],f:p=>p.coinVal++},
-    {e:p=>[['sword',1,'+1']],f:p=>p.swordDmg++},
-    {e:p=>[['potion',0,'MAX +6']],f:p=>{p.maxHp+=6;p.hp+=6}},
+    {e:p=>[['coin',1,NX(p.coinVal,1)]],f:p=>p.coinVal++},
+    {e:p=>[['sword',1,NX(p.swordDmg,1)]],f:p=>p.swordDmg++},
+    {e:p=>[['potion',0,MX(p.maxHp,6)]],f:p=>{p.maxHp+=6;p.hp+=6}},
   ]},
-  smith:{title:'SMITH',icon:'sword',list:[
-    {e:p=>[['shield',0,'MAX +1'],['shield',0,'FULL']],f:p=>{p.maxArmor++;p.armor=p.maxArmor}},
-    {e:p=>[['thorn',0,'+1']],f:p=>p.thorns++},
-    {e:p=>[['fist',0,'+1']],f:p=>p.baseAtk++},
-    {e:p=>[['shield',1,'+1']],f:p=>p.shieldPow++},
+  smith:{title:'SMITH',icon:'smith',list:[
+    {e:p=>[['shield',0,MX(p.maxArmor,1)],['shield',0,'FULL']],f:p=>{p.maxArmor++;p.armor=p.maxArmor}},
+    {e:p=>[['thorn',0,TO(p.thorns,1)]],f:p=>p.thorns++},
+    {e:p=>[['fist',0,TO(p.baseAtk,1)]],f:p=>p.baseAtk++},
+    {e:p=>[['shield',1,NX(p.shieldPow,1)]],f:p=>p.shieldPow++},
   ]},
 };
 let modalKind=null;
 function modalOpen(){return $('ov').classList.contains('on')}
 function openModal(html,cls=''){$('box').className=cls;$('box').innerHTML=html;$('ov').classList.add('on')}
 function closeModal(){$('ov').classList.remove('on');modalKind=null}
-function effHtml(list){return list.map(([i,f,t])=>`<span>${ic(i,f,32)}${t}</span>`).join('')}
+function effHtml(list){return list.map(([i,f,t])=>`<span>${ic(i,f===1?2:f,32)}${t}</span>`).join('')}
 function nextModal(){
   if(!modalQ.length){closeModal();return}
   const k=modalQ.shift(),u=UP[k];modalKind=k;
@@ -417,7 +419,7 @@ function nextModal(){
   const pool=u.list.slice();const pick=[];
   while(pick.length<3&&pool.length)pick.push(pool.splice(rnd(pool.length),1)[0]);
   openModal(`<h2>${u.icon?ic(u.icon,0,30):''}${u.title}</h2>`+pick.map((c,i)=>`<button class="choice" data-i="${i}">${effHtml(c.e(S.p))}</button>`).join(''));
-  $('box').querySelectorAll('.choice').forEach(b=>b.onclick=()=>{SE.pick();pick[+b.dataset.i].f(S.p);hud();save();nextModal()});
+  $('box').querySelectorAll('.choice').forEach(b=>b.onclick=()=>{if(modalKind!==k)return;SE.pick();pick[+b.dataset.i].f(S.p);modalKind=null;hud();save();nextModal()});
 }
 /* ---------- ranking (local) ---------- */
 function getRank(){try{const a=JSON.parse(ls.get(RANK)||'[]');return Array.isArray(a)?a:[]}catch(e){return []}}
@@ -460,7 +462,7 @@ function showHelp(){
 <hr class="sep">
 <div class="row">${T('enemy')} つないだ敵それぞれに、${T('fist',0)}基本攻撃 ＋ ${T('sword')}剣の数 × 剣ダメージ を与えます</div>
 <div class="row">${T('enemy')} 敵を倒すと <b style="color:#ff7a7a">EXP</b>。たまるとレベルアップして強化を選べます</div>
-<div class="row">${T('shield')} ${T('shield',0)}防御が回復。上限をこえた分は ${T('sword',0)}鍛冶 にたまり、装備を鍛えられます</div>
+<div class="row">${T('shield')} ${T('shield',0)}防御が回復。上限をこえた分は ${T('smith',0)}鍛冶 にたまり、装備を鍛えられます</div>
 <div class="row">${T('potion')} ${T('potion',0)}HPが回復します</div>
 <div class="row">${T('coin')} ${T('coin',0)}金貨がたまると、お店で買い物ができます</div>
 <hr class="sep">
@@ -473,8 +475,9 @@ function showHelp(){
 <div class="row">40ターンごとに強敵（BOSS）が出ます。ターンが進むほど敵は強くなります</div>
 <hr class="sep">
 <div class="row">強化画面の見かた：</div>
-<div class="row">${T('sword')}+1 のように<b>タイルの背景がある絵</b>は「タイル1枚ごとの効果」が増えます</div>
-<div class="row">${T('potion',0)}MAX +10 ＝最大HPが増える　${T('potion',0)}FULL ＝全回復</div>
+<div class="row">数字は「今 → 強化後」です</div>
+<div class="row">${T('sword')}n×2→n×3 ＝剣1本あたりのダメージが増える（n はつないだ枚数）</div>
+<div class="row">${T('potion',0)}MAX 50→60 ＝最大HPが増える　${T('potion',0)}+25 ＝その場で回復　${T('potion',0)}FULL ＝全回復</div>
 <div class="row">${T('thorn',0)} 棘の鎧：攻撃してきた敵に毎ターンダメージ</div>
 <button class="choice c" id="cl">OK</button>`,'help');
   $('cl').onclick=()=>{closeModal();nextModal()};
@@ -482,9 +485,9 @@ function showHelp(){
 function showStats(){
   const p=S.p,G=(k,f,v)=>`<div>${ic(k,f,30)}<b>${v}</b></div>`;
   openModal(`<h2>STATS</h2><div class="grid">
-${G('fist',0,p.baseAtk)}${G('sword',1,p.swordDmg)}
-${G('potion',1,p.heal)}${G('shield',1,p.shieldPow)}
-${G('coin',1,p.coinVal)}${G('thorn',0,p.thorns)}
+${G('fist',0,p.baseAtk)}${G('sword',2,'n×'+p.swordDmg)}
+${G('potion',2,'n×'+p.heal)}${G('shield',2,'n×'+p.shieldPow)}
+${G('coin',2,'n×'+p.coinVal)}${G('thorn',0,p.thorns)}
 ${G('enemy',1,'×'+S.kills)}<div>${ic('enemy',1,30)}Lv <b>${lvlNow()}</b></div>
 <div>BEST <b>${bestScore()}</b></div></div>
 <button class="choice c" id="cl">OK</button>`);
@@ -498,12 +501,18 @@ $('titleBtn').onclick=()=>{if(modalKind||busy)return;
 
 /* ---------- hud / save ---------- */
 function setBar(id,t,v,m){$(id).style.width=Math.max(0,Math.min(1,v/m))*100+'%';$(t).textContent=`${Math.max(0,v)} / ${m}`}
+/* 入りきらないときだけ、文字を1pxずつ小さくする */
+function fitFont(el,base,min=9){el.style.fontSize=base+'px';let f=base;while(el.scrollWidth>el.clientWidth+1&&f>min){f--;el.style.fontSize=f+'px'}}
+function fitTop(){fitFont(document.querySelector('.stat'),29);document.querySelectorAll('.bar span').forEach(e=>fitFont(e,22.5))}
+window.addEventListener('resize',()=>{if(S)fitTop()});
 function hud(){
   const p=S.p;$('turn').textContent=S.turn;$('score').textContent=S.score;$('lv').textContent=p.lv;
   setBar('bHp','tHp',p.hp,p.maxHp);
   const hr=p.hp/p.maxHp;$('bHp').style.background=hr>.5?'var(--hp)':hr>.25?'#e0c23a':'#d8484f';setBar('bAr','tAr',p.armor,p.maxArmor);
   setBar('bXp','tXp',p.xp,p.xpNeed);setBar('bGo','tGo',p.gold,p.goldNeed);setBar('bSm','tSm',p.smith,p.smithNeed);
+  fitTop();
 }
+if(document.fonts)document.fonts.ready.then(()=>{if(S)fitTop()});
 function save(){
   const b=S.board.map(c=>c.map(t=>{const o=Object.assign({},t);o.dy=0;delete o.hit;delete o.wait;delete o.v;delete o.atkAnim;delete o.fresh;return o}));
   ls.set(SAVE,JSON.stringify({turn:S.turn,score:S.score,kills:S.kills,p:S.p,board:b,q:modalQ.concat(modalKind?[modalKind]:[])}));
@@ -516,7 +525,10 @@ function load(){
 }
 
 /* ---------- drawing ---------- */
-const BG={sword:'#3d3f48',shield:'#1e3257',potion:'#21492b',coin:'#5a4a1c',enemy:'#2e2236',enemyNum:'#2e2236'};
+/* 盤面のマスの背景（暗め）。剣は赤系 */
+/* STATS・強化画面などのアイコンの背景（明るめ） */
+const BGUI={sword:'#cc4a44',shield:'#3774c8',potion:'#4fb85a',coin:'#e0b84a'};
+const BG={sword:'#5a2a2c',shield:'#1e3257',potion:'#21492b',coin:'#5a4a1c',enemy:'#2e2236',enemyNum:'#2e2236'};
 function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
 function drawSword(cx,cy,s){
   ctx.save();ctx.translate(cx,cy);ctx.rotate(-Math.PI/4);
@@ -561,6 +573,17 @@ function drawHammer(cx,cy,s){
   ctx.fillStyle='#c9d1d8';ctx.fillRect(-s*.3,-s*.34,s*.6,s*.06);
   ctx.restore();
 }
+function drawSmith(cx,cy,s){ // 鍛冶：重いスレッジハンマー（角ばった面取りヘッド）
+  ctx.save();ctx.translate(cx,cy+s*.03);ctx.rotate(Math.PI/5);
+  ctx.fillStyle='#8a5a3a';ctx.fillRect(-s*.07,-s*.12,s*.14,s*.54);   // 柄
+  ctx.fillStyle='#6b4229';ctx.fillRect(s*.02,-s*.12,s*.05,s*.54);    // 柄の影
+  const x0=-s*.34,x1=s*.34,y0=-s*.44,y1=-s*.08,c=s*.07;               // ヘッドと面取り幅
+  ctx.beginPath();ctx.moveTo(x0+c,y0);ctx.lineTo(x1-c,y0);ctx.lineTo(x1,y0+c);ctx.lineTo(x1,y1-c);ctx.lineTo(x1-c,y1);ctx.lineTo(x0+c,y1);ctx.lineTo(x0,y1-c);ctx.lineTo(x0,y0+c);ctx.closePath();
+  ctx.fillStyle='#5f6872';ctx.fill();                                   // 面取りの面（暗）
+  ctx.fillStyle='#9aa4ae';ctx.fillRect(x0+c,y0+c,x1-x0-2*c,y1-y0-2*c);  // 正面
+  ctx.fillStyle='#c9d1d8';ctx.beginPath();ctx.moveTo(x0+c,y0);ctx.lineTo(x1-c,y0);ctx.lineTo(x1-c,y0+c);ctx.lineTo(x0+c,y0+c);ctx.closePath();ctx.fill(); // 上の面取り（明）
+  ctx.restore();
+}
 function drawFist(cx,cy,s){
   ctx.save();ctx.translate(cx,cy);
   ctx.fillStyle='#e2b48a';ctx.strokeStyle='#8a5a3a';ctx.lineWidth=s*.035;
@@ -571,7 +594,7 @@ function drawFist(cx,cy,s){
 }
 function drawThorn(cx,cy,s){
   ctx.save();ctx.translate(cx,cy);
-  ctx.fillStyle='#e07a5f';ctx.beginPath();
+  ctx.fillStyle='#ffd23a';ctx.beginPath();
   for(let i=0;i<16;i++){const a=i*Math.PI/8,r=i%2?s*.24:s*.42;ctx.lineTo(Math.cos(a)*r,Math.sin(a)*r)}
   ctx.closePath();ctx.fill();
   ctx.beginPath();ctx.arc(0,0,s*.2,0,7);ctx.fillStyle='#6f7a86';ctx.fill();
@@ -588,7 +611,7 @@ function drawHourglass(cx,cy,s){
 }
 function drawEnemy(t,cx,cy,s,doomed,noNum){
   ctx.save();ctx.translate(cx,cy-s*.04);
-  const hue=(280+t.lvl*37)%360;const body=t.boss?`hsl(${hue},55%,42%)`:`hsl(${hue},40%,38%)`;
+  const hue=(280+t.lvl*37)%360;const body=t.boss?`hsl(${hue},60%,54%)`:`hsl(${hue},48%,50%)`;
   const sc=t.boss?1.12:1;ctx.scale(sc,sc);
   ctx.fillStyle='#d8cfb8';
   ctx.beginPath();ctx.moveTo(-s*.2,-s*.18);ctx.lineTo(-s*.3,-s*.38);ctx.lineTo(-s*.08,-s*.24);ctx.closePath();ctx.fill();
@@ -621,18 +644,25 @@ function drawEnemy(t,cx,cy,s,doomed,noNum){
   if(doomed){ctx.strokeStyle='rgba(255,80,80,.9)';ctx.lineWidth=s*.06;ctx.beginPath();ctx.moveTo(cx-s*.3,cy-s*.3);ctx.lineTo(cx+s*.3,cy+s*.3);ctx.moveTo(cx+s*.3,cy-s*.3);ctx.lineTo(cx-s*.3,cy+s*.3);ctx.stroke()}
 }
 /* つないでいる時の線・囲みの色（種類ごとのテーマ色） */
+/* 盤面タイル左下の数字の色 */
+const TILENUM={sword:'#9e0a00',shield:'#3392ff',potion:'#0a7f18',coin:'#ad7f00'};
 const LINK={sword:'#dfe8f5',shield:'#5aa8ff',potion:'#6fe07f',coin:'#ffd24a'};
 const SAMPLE={lvl:1,atk:1,hp:5,maxHp:5};
-const DRAW={sword:drawSword,shield:drawShield,potion:drawPotion,coin:drawCoin,star:drawStar,hammer:drawHammer,fist:drawFist,thorn:drawThorn,hourglass:drawHourglass,
+const DRAW={sword:drawSword,shield:drawShield,potion:drawPotion,coin:drawCoin,star:drawStar,hammer:drawHammer,smith:drawSmith,fist:drawFist,thorn:drawThorn,hourglass:drawHourglass,
   enemy:(x,y,s)=>drawEnemy(SAMPLE,x,y,s,false,true),enemyNum:(x,y,s)=>drawEnemy(SAMPLE,x,y,s,false,false)};
 
 /* アイコン画像（HTML用）: framed=1 は盤面タイルの背景つき */
 const icCache={};
 function icURL(kind,framed){
-  const key=kind+(framed?'F':'');if(icCache[key])return icCache[key];
+  const key=kind+(framed?'F'+framed:'');if(icCache[key])return icCache[key];
   const c=document.createElement('canvas');c.width=c.height=96;const old=ctx;ctx=c.getContext('2d');
-  if(framed){rr(3,3,90,90,14);ctx.fillStyle=BG[kind]||'#333';ctx.fill()}
-  DRAW[kind](48,48,framed?92:100);
+  if(framed){rr(3,3,90,90,14);ctx.fillStyle=BGUI[kind]||BG[kind]||'#333';ctx.fill()}
+  if(framed&&kind!=='enemy'&&kind!=='enemyNum'){ctx.save();ctx.shadowColor='rgba(0,0,0,.45)';ctx.shadowBlur=6;ctx.shadowOffsetY=3;DRAW[kind](48,48,92);ctx.restore()}
+  else DRAW[kind](48,48,framed?92:100);
+  if(framed===2){ // 右下 1/4 に太い上向きの白矢印（タイル1枚あたりの値）
+    // 下の縁から2ドット離す（1ドット＝表示30pxで約3.2単位）。先端を1ドット下げ、全体で2ドット短く
+    ctx.beginPath();ctx.moveTo(72,50.2);ctx.lineTo(93,71.2);ctx.lineTo(80,71.2);ctx.lineTo(80,86.8);ctx.lineTo(64,86.8);ctx.lineTo(64,71.2);ctx.lineTo(51,71.2);ctx.closePath();
+    ctx.fillStyle='#fff';ctx.fill()}
   ctx=old;return icCache[key]=c.toDataURL();
 }
 function ic(kind,framed,size){return `<img class="ic" src="${icURL(kind,framed)}" width="${size}" height="${size}" alt="">`}
@@ -664,7 +694,12 @@ function frame(now){
       if(sel){ctx.lineWidth=4.5;ctx.strokeStyle=LINK[g];ctx.stroke()}
       if(t.hit){ctx.fillStyle=`rgba(255,60,60,${t.hit*.5})`;ctx.fill();t.hit=Math.max(0,t.hit-dt*2.5)}
       if(t.t==='enemy')drawEnemy(t,px+cs/2,py+cs/2,cs,ev&&ev.kills.has(t.id));
-      else DRAW[t.t](px+cs/2,py+cs/2,cs);
+      else{DRAW[t.t](px+cs/2,py+cs/2,cs);
+        // 左下：そのタイル1枚の効果量（種類ごとの色）
+        const v={sword:S.p.swordDmg,shield:S.p.shieldPow,potion:S.p.heal,coin:S.p.coinVal}[t.t];
+        ctx.font=`bold ${cs*.3}px Yodaka,system-ui,sans-serif`;ctx.textBaseline='bottom';ctx.textAlign='left';
+        ctx.lineWidth=3;ctx.strokeStyle='rgba(0,0,0,.3)';ctx.fillStyle=TILENUM[t.t];
+        ctx.strokeText(v,px+cs*.07,py+cs*.97);ctx.fillText(v,px+cs*.07,py+cs*.97)}
       if(ak){rr(px+3,py+3,cs-6,cs-6,cs*.14);ctx.fillStyle=`rgba(255,70,50,${.45*ak})`;ctx.fill()}
       ctx.restore();
       ctx.globalAlpha=1;
