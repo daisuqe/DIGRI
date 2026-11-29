@@ -46,6 +46,7 @@ button:hover{background:#2d2638}
 .row{display:block;margin:6px 0;font-size:15px;line-height:2.1}
 .row img.ic{margin:0 2px;vertical-align:middle}
 .row .ar{color:var(--dim)}
+.hh{font-weight:bold;color:var(--gold);margin:14px 0 2px;font-size:15px}
 .row .ok{color:#7fe08a;font-weight:bold}
 .row .ng{color:#ff7a7a;font-weight:bold}
 .grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 14px;font-size:17px;margin:6px 0 4px}
@@ -55,6 +56,16 @@ button:hover{background:#2d2638}
 #box.help,#box .jp{font-family:system-ui,"Hiragino Sans","Yu Gothic UI",sans-serif}
 #box .jp{font-size:16px;line-height:1.8;margin:4px 0 12px;text-align:center}
 .newrank{color:var(--gold);font-size:22px;text-align:center;margin:0 0 10px}
+#floorFx{position:fixed;inset:0;z-index:7;display:none;align-items:center;justify-content:center;pointer-events:none}
+/* 前の階を表示して止める → 前の階が上へはけ、次の階が画面の下の外から現れて止まる → 上へ消える（全6秒） */
+#floorFx.on{display:flex;animation:fbg 6s forwards}
+@keyframes fbg{0%{background:rgba(0,0,0,0)}8%,87%{background:rgba(0,0,0,.94)}100%{background:rgba(0,0,0,0)}}
+#floorFx span{position:absolute;font-size:min(110px,22vw);color:#fff;letter-spacing:.06em;opacity:0}
+#floorFx.on .fa{animation:fa 6s forwards}
+#floorFx.on .fb{animation:fb 6s forwards}
+/* B1F と B2F は同じ速さで一緒に上へ（階を下りる＝画面がまるごと上へ流れる）。最後の B2F はその場で消える */
+@keyframes fa{0%,7%{opacity:0;transform:translateY(0)}15%,35%{opacity:1;transform:translateY(0)}55%,100%{opacity:1;transform:translateY(-65vh)}}
+@keyframes fb{0%,35%{opacity:1;transform:translateY(65vh)}55%,78%{opacity:1;transform:translateY(0)}93%,100%{opacity:0;transform:translateY(0)}}
 #title{position:fixed;inset:0;background:var(--bg);z-index:8;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:22px;padding:16px;overflow:auto}
 #title.off{display:none}
 #title h1{font-size:min(120px,19vw);line-height:1;margin:0;letter-spacing:.08em;color:var(--text);text-shadow:0 4px 0 #3a3346}
@@ -75,7 +86,7 @@ button:hover{background:#2d2638}
 <body>
 <div id="app">
   <header>
-    <div class="stat">LV <b id="lv">1</b>SCORE <b id="score">0</b>TURN <b id="turn">1</b></div>
+    <div class="stat"><b id="floor">B1F</b>LV <b id="lv">1</b>SCORE <b id="score">0</b>TURN <b id="turn">1</b></div>
   </header>
   <div class="bars">
     <div class="bar wide"><i id="bHp" style="background:var(--hp)"></i><span><em data-ic="potion"></em><em id="tHp"></em></span></div>
@@ -89,6 +100,7 @@ button:hover{background:#2d2638}
   <div class="btns"><button id="helpBtn">?</button><button id="statBtn">STATS</button><button id="titleBtn">TITLE</button><button class="seBtn">SE ON</button></div>
 </div>
 <canvas id="fx"></canvas>
+<div id="floorFx"><span class="fa">B1F</span><span class="fb">B2F</span></div>
 <div id="title">
   <h1>DIGRI</h1>
   <div id="rankWrap"><h2>RANKING</h2><table id="rank"></table></div>
@@ -145,6 +157,7 @@ const SE={
   shuffle(){tone(300,.25,'square',.07,0,1200);tone(1200,.25,'square',.05,.12,300)},
   gameover(){[392,330,262,196].forEach((f,i)=>tone(f,.32,'triangle',.16,i*.24));tone(98,.9,'sawtooth',.08,.96,60)},
   click(){tone(900,.035,'square',.05)},
+  floor(){[523,440,349,262,196].forEach((f,i)=>tone(f,.22,'square',.08,i*.13))},
   start(){[392,523,659,784].forEach((f,i)=>tone(f,.12,'square',.08,i*.07))},
 };
 function setMute(m){muted=m;ls.set(MUTE,m?'1':'0');document.querySelectorAll('.seBtn').forEach(b=>b.textContent=m?'SE OFF':'SE ON')}
@@ -153,7 +166,7 @@ document.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)r
   if(!b.classList.contains('choice')&&b.id!=='tStart')SE.click()});
 
 function newGame(){
-  S={turn:1,score:0,kills:0,
+  S={turn:1,score:0,kills:0,floor:1,floorStart:1,bossOut:false,
     p:{hp:50,maxHp:50,armor:3,maxArmor:3,baseAtk:1,swordDmg:2,heal:3,shieldPow:1,coinVal:1,thorns:0,
        lv:1,xp:0,xpNeed:8,gold:0,goldNeed:15,smith:0,smithNeed:12},
     board:[]};
@@ -191,7 +204,7 @@ const fxc=document.getElementById('fx'),fctx=fxc.getContext('2d');
 /* 演出：撃破エフェクト・パーティクル・バーへ飛ぶアイテム（画面座標） */
 const deaths=[],parts=[],flyers=[];let fxWait=0;
 /* 段階の進行：演出（落下・飛ぶアイテム・撃破）が終わるのを待ってから次へ */
-let phase=null,waiter=null;
+let phase=null,waiter=null,floorUp=false;
 function waitThen(t,fn){waiter={t,fn}}
 function cellScreen(x,y){const r=cv.getBoundingClientRect();return {x:r.left+(x+.5)*cs,y:r.top+(y+.5)*cs}}
 function barTarget(id){const bar=document.getElementById(id).parentElement,em=bar.querySelector('em[data-ic]'),r=em.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,bar}}
@@ -223,6 +236,9 @@ cv.addEventListener('pointerdown',e=>{
 });
 cv.addEventListener('pointermove',e=>{
   if(!dragging)return;
+  // 盤面の外へ出たら、なぞりを取り消す
+  {const r=cv.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom){
+    dragging=false;path=[];idleInfo();SE.cancel();try{cv.releasePointerCapture(e.pointerId)}catch(_){}return}}
   const c=cellAt(e,true);if(!c)return;
   const last=path[path.length-1];
   if(c.x===last.x&&c.y===last.y)return;
@@ -268,6 +284,7 @@ function addFloat(x,y,text,color,icon){floats.push({x,y,text,color,icon,life:1})
 function killEnemy(t,x,y){
   const p=S.p;const xp=t.boss?t.lvl*8:t.lvl;p.xp+=xp;S.kills++;
   S.score+=t.boss?t.lvl*100:t.lvl*10;
+  if(t.boss){S.floor=(S.floor||1)+1;S.floorStart=S.turn+1;S.bossOut=false;floorUp=true}
   addFloat(x,y,'EXP +'+xp,'#ff7a7a');
   deaths.push({t:Object.assign({},t,{dead:true,hit:0}),x,y,age:0});fxWait=Math.max(fxWait,.42);
   S.board[x][y]=null;
@@ -334,7 +351,15 @@ function finishTurn(){
   while(p.xp>=p.xpNeed){p.xp-=p.xpNeed;p.lv++;p.xpNeed=Math.round(p.xpNeed*1.3+2);modalQ.push('lv')}
   while(p.gold>=p.goldNeed){p.gold-=p.goldNeed;p.goldNeed+=8;modalQ.push('shop')}
   while(p.smith>=p.smithNeed){p.smith-=p.smithNeed;p.smithNeed+=6;modalQ.push('smith')}
-  save();hud();nextModal();
+  save();hud();
+  if(floorUp){floorUp=false;showFloor(nextModal)}else nextModal();
+}
+/* 階を下りる演出：暗転 → 下から B?F が上がって止まる → 上へ消える */
+function showFloor(cb){
+  const el=$('floorFx');el.querySelector('.fa').textContent='B'+(S.floor-1)+'F';el.querySelector('.fb').textContent='B'+S.floor+'F';
+  el.classList.remove('on');void el.offsetWidth;el.classList.add('on');
+  phase='floor';setTimeout(SE.floor,2100);setTimeout(hud,3300);   // 次の階の文字が止まる頃に上の行も変える
+  setTimeout(()=>{el.classList.remove('on');phase=null;cb()},6000);
 }
 function hurt(n,row,delay=200){
   const p=S.p,ab=Math.min(p.armor,n),loss=n-ab;p.armor-=ab;p.hp-=loss;
@@ -343,9 +368,10 @@ function hurt(n,row,delay=200){
   const items=[];if(ab)items.push(['shield','-'+ab,'#8fc0ff']);if(loss)items.push(['potion','-'+loss,'#ff6b6b']);
   items.forEach((it,i)=>floats.push({x:items.length>1?(i?3.3:1.7):2.5,y:row,icon:it[0],text:it[1],color:it[2],life:1.4,big:true}));
 }
+const BOSS_AFTER=40;
 function refill(wait=0){
-  const bossTurn=S.turn%40===0;let bossPlaced=!bossTurn;
-  if(bossTurn){for(let x=0;x<N;x++)for(let y=0;y<N;y++){const t=tile(x,y);if(t&&t.boss)bossPlaced=true}}
+  // ボスは「その階に入ってから BOSS_AFTER ターン後」に1体だけ出る
+  let bossPlaced=S.bossOut||(S.turn-(S.floorStart||1))<BOSS_AFTER;
   const slots=[];
   for(let x=0;x<N;x++){
     const col=[];for(let y=N-1;y>=0;y--){const t=S.board[x][y];if(t){col.push({t,oy:y})}}
@@ -353,7 +379,7 @@ function refill(wait=0){
     const miss=y+1;
     for(;y>=0;y--){const t=makeTile(false);t.dy=-miss-0.3;t.fresh=true;S.board[x][y]=t;slots.push({x,y})}
   }
-  if(!bossPlaced&&slots.length){const s=slots[rnd(slots.length)];const b=makeEnemy(true);b.dy=S.board[s.x][s.y].dy;b.fresh=true;S.board[s.x][s.y]=b;
+  if(!bossPlaced&&slots.length){const s=slots[rnd(slots.length)];const b=makeEnemy(true);b.dy=S.board[s.x][s.y].dy;b.fresh=true;S.board[s.x][s.y]=b;S.bossOut=true;
     floats.push({x:2.5,y:1.2,text:'BOSS!',color:'#e9a0ff',life:2,big:true});setTimeout(SE.boss,600)}
   if(wait)for(let x=0;x<N;x++)for(let y=0;y<N;y++){const t=S.board[x][y];if(t.dy<0)t.wait=wait}
 }
@@ -427,10 +453,10 @@ function bestScore(){return (getRank()[0]||{}).score||0}
 function addRank(e){const a=getRank();a.push(e);a.sort((x,y)=>y.score-x.score);const top=a.slice(0,5);ls.set(RANK,JSON.stringify(top));return top.indexOf(e)}
 function gameOver(){
   ls.del(SAVE);setTimeout(SE.gameover,500);
-  const rk=addRank({score:S.score,lv:S.p.lv,turn:S.turn,kills:S.kills});
+  const rk=addRank({score:S.score,lv:S.p.lv,turn:S.turn,kills:S.kills,floor:S.floor||1});
   openModal(`<h2>GAME OVER</h2>${rk>=0?`<div class="newrank">RANK ${rk+1}</div>`:''}<div class="grid">
 <div>SCORE <b>${S.score}</b></div><div>BEST <b>${bestScore()}</b></div>
-<div>LV <b>${S.p.lv}</b></div><div>TURN <b>${S.turn}</b></div>
+<div>FLOOR <b>B${S.floor||1}F</b></div><div>LV <b>${S.p.lv}</b></div><div>TURN <b>${S.turn}</b></div>
 <div>${ic('enemy',1,28)}<b>×${S.kills}</b></div></div>
 <button class="choice c" id="again">RETRY</button><button class="choice c" id="toTitle">TITLE</button>`);
   $('again').onclick=newGame;
@@ -439,8 +465,8 @@ function gameOver(){
 function showTitle(hi=-1){
   const r=getRank();let rows='';
   for(let i=0;i<5;i++){const e=r[i];
-    rows+=`<tr class="${i===hi?'hi':''}"><td>${i+1}</td>`+(e?`<td>${e.score}</td><td>${e.lv}</td><td>${e.turn}</td>`:`<td>---</td><td>-</td><td>-</td>`)+`</tr>`}
-  $('rank').innerHTML=`<tr class="hd"><td></td><td>SCORE</td><td>LV</td><td>TURN</td></tr>`+rows;
+    rows+=`<tr class="${i===hi?'hi':''}"><td>${i+1}</td>`+(e?`<td>${e.floor?'B'+e.floor+'F':'-'}</td><td>${e.score}</td><td>${e.lv}</td><td>${e.turn}</td>`:`<td>-</td><td>---</td><td>-</td><td>-</td>`)+`</tr>`}
+  $('rank').innerHTML=`<tr class="hd"><td></td><td>FLOOR</td><td>SCORE</td><td>LV</td><td>TURN</td></tr>`+rows;
   $('tContinue').style.display=(S&&ls.get(SAVE))?'':'none';
   $('title').classList.remove('off');
 }
@@ -454,31 +480,48 @@ $('tStart').onclick=()=>{
 $('tHelp').onclick=()=>showHelp();
 function showHelp(){
   const T=(k,f=1)=>ic(k,f,30),A='<span class="ar">→</span>';
-  const O=s=>`<span style="color:#ffb35c;font-weight:bold">${s}</span>`,G=s=>`<span style="color:#7fe08a;font-weight:bold">${s}</span>`;
+  const C=(c,t)=>`<b style="color:${c}">${t}</b>`;
+  const H=t=>`<div class="hh">${t}</div>`;
   openModal(`<h2>遊び方</h2>
+${H('■ 目的')}
+<div class="row">地下 <b>B1F</b> からスタート。敵を倒しながら、できるだけ深く潜ってスコアを稼ぎます。HP が 0 になると終わりです。</div>
+${H('■ つなぐ')}
 <div class="row">同じ種類のタイルを指でなぞり、<b>3つ以上</b>つなげると消えます。縦・横・斜めにつながります。なぞった道を戻ると取り消せます。</div>
 <div class="row">${T('sword')}${T('sword')}${T('sword')}${A}<span class="ok">OK</span>　${T('sword')}${T('sword')}${A}<span class="ng">×（2つでは消えない）</span></div>
 <div class="row">${T('sword')}${T('enemy')}${T('sword')}${A}<span class="ok">OK</span>　剣と敵は一緒につなげられます</div>
-<hr class="sep">
-<div class="row">${T('enemy')} つないだ敵それぞれに、${T('fist',0)}基本攻撃 ＋ ${T('sword')}剣の数 × 剣ダメージ を与えます</div>
-<div class="row">${T('enemy')} 敵を倒すと <b style="color:#ff7a7a">EXP</b>。たまるとレベルアップして強化を選べます</div>
-<div class="row">${T('shield')} ${T('shield',0)}防御が回復。上限をこえた分は ${T('smith',0)}鍛冶 にたまり、装備を鍛えられます</div>
-<div class="row">${T('potion')} ${T('potion',0)}HPが回復します</div>
-<div class="row">${T('coin')} ${T('coin',0)}金貨がたまると、お店で買い物ができます</div>
-<hr class="sep">
-<div class="row">${ic('enemyNum',1,44)} 左下 ${O('オレンジ')}＝攻撃力、右下 ${G('緑')}＝残りHP</div>
-<div class="row">1手ごとに、盤面に残った敵がまとめて攻撃してきます。ダメージはまず ${T('shield',0)}防御 が受け止め、残りが ${T('potion',0)}HP に入ります</div>
+${H('■ タイル')}
+<div class="row">タイルの<b>左下の数字</b>は、そのタイル1枚の効果の大きさです。強化すると増えます。</div>
+<div class="row">${T('sword')} 剣：つないだ敵それぞれに「${T('fist',0)}基本攻撃 ＋ 剣の数字の合計」のダメージ</div>
+<div class="row">${T('shield')} 盾：${T('shield',0)}防御が回復。上限をこえた分は ${T('smith',0)}鍛冶 にたまります</div>
+<div class="row">${T('potion')} 薬：${T('potion',0)}HP が回復</div>
+<div class="row">${T('coin')} 金貨：${T('coin',0)}金貨がたまります</div>
+<div class="row">なぞっている間は、画面の下に結果（与えるダメージ「DMG」、倒せる数「KO」、回復量など）が出ます。</div>
+${H('■ 敵')}
+<div class="row">${ic('enemyNum',1,44)} 左下 ${C('#ffb35c','オレンジ')}＝攻撃力、右下 ${C('#7fe08a','緑')}＝残りHP</div>
+<div class="row">自分の手のあと、<b>敵のターン</b>になります。盤面に残った敵がまとめて攻撃してきます。ダメージはまず ${T('shield',0)}防御 が受け止め、足りない分が ${T('potion',0)}HP に入ります。そのターンに落ちてきたばかりの敵は攻撃しません。</div>
 <div class="row">敵の右上の印：</div>
-<div class="row"><b style="color:#7fd17f">●</b> 再生：毎ターンHPが1回復</div>
-<div class="row"><b style="color:#e07a5f">▲</b> 棘：攻撃するとこちらも1ダメージ</div>
-<div class="row"><b style="color:#99aabb">■</b> 硬い：受けるダメージが2減る</div>
-<div class="row">40ターンごとに強敵（BOSS）が出ます。ターンが進むほど敵は強くなります</div>
-<hr class="sep">
-<div class="row">強化画面の見かた：</div>
-<div class="row">数字は「今 → 強化後」です</div>
-<div class="row">${T('sword')}n×2→n×3 ＝剣1本あたりのダメージが増える（n はつないだ枚数）</div>
-<div class="row">${T('potion',0)}MAX 50→60 ＝最大HPが増える　${T('potion',0)}+25 ＝その場で回復　${T('potion',0)}FULL ＝全回復</div>
-<div class="row">${T('thorn',0)} 棘の鎧：攻撃してきた敵に毎ターンダメージ</div>
+<div class="row">${C('#7fd17f','●')} 再生：毎ターン HP が1回復</div>
+<div class="row">${C('#e07a5f','▲')} 棘：攻撃するとこちらも1ダメージ</div>
+<div class="row">${C('#99aabb','■')} 硬い：受けるダメージが2減る</div>
+<div class="row">ターンが進むほど、新しく出てくる敵は強くなります。</div>
+${H('■ ボスと階')}
+<div class="row">その階に入ってから<b>40ターン</b>たつと、冠をかぶったボス（BOSS）が出ます。ボスを倒すと<b>次の階</b>（B1F → B2F …）へ進みます。</div>
+${H('■ 上のバー')}
+<div class="row">${T('potion',0)} HP（減ると 緑 → 黄 → 赤）　${T('shield',0)} 防御</div>
+<div class="row"><b style="color:#ff7a7a">EXP</b>：敵を倒すとたまり、満タンで <b>LEVEL UP</b></div>
+<div class="row">${T('coin',0)} 金貨：満タンで <b>SHOP</b>（お店）</div>
+<div class="row">${T('smith',0)} 鍛冶：あふれた盾でたまり、満タンで <b>SMITH</b>（鍛冶屋）</div>
+<div class="row">どれも満タンになると、強化を3つの中から1つ選べます。</div>
+${H('■ 強化の見かた')}
+<div class="row">数字は「今 → 強化後」です。</div>
+<div class="row">${T('sword',2)} n×2 → n×3 ＝剣1枚あたりの数字が増える（右下の白い矢印は「タイル1枚あたり」の印。n はつないだ枚数）</div>
+<div class="row">${T('fist',0)} 2 → 3 ＝基本攻撃が増える</div>
+<div class="row">${T('potion',0)} MAX 50 → 60 ＝最大HPが増える　${T('potion',0)} +25 ＝その場で回復　${T('potion',0)} FULL ＝全回復</div>
+<div class="row">${T('thorn',0)} 棘の鎧：攻撃してきた敵に、毎ターンダメージを返す</div>
+<div class="row">今の能力は <b>STATS</b> ボタンで見られます。</div>
+${H('■ スコアと記録')}
+<div class="row">敵を倒す、金貨を集める、ターンを進める、8つ以上つなぐ、でスコアが増えます。ボスは高得点です。</div>
+<div class="row">毎ターン自動で保存されます。<b>TITLE</b> でタイトルに戻っても、<b>CONTINUE</b> で続きから遊べます。ゲームオーバーになると、上位5位までがランキングに残ります。</div>
 <button class="choice c" id="cl">OK</button>`,'help');
   $('cl').onclick=()=>{closeModal();nextModal()};
 }
@@ -489,7 +532,7 @@ ${G('fist',0,p.baseAtk)}${G('sword',2,'n×'+p.swordDmg)}
 ${G('potion',2,'n×'+p.heal)}${G('shield',2,'n×'+p.shieldPow)}
 ${G('coin',2,'n×'+p.coinVal)}${G('thorn',0,p.thorns)}
 ${G('enemy',1,'×'+S.kills)}<div>${ic('enemy',1,30)}Lv <b>${lvlNow()}</b></div>
-<div>BEST <b>${bestScore()}</b></div></div>
+</div>
 <button class="choice c" id="cl">OK</button>`);
   $('cl').onclick=()=>{closeModal();nextModal()};
 }
@@ -510,16 +553,17 @@ function hud(){
   setBar('bHp','tHp',p.hp,p.maxHp);
   const hr=p.hp/p.maxHp;$('bHp').style.background=hr>.5?'var(--hp)':hr>.25?'#e0c23a':'#d8484f';setBar('bAr','tAr',p.armor,p.maxArmor);
   setBar('bXp','tXp',p.xp,p.xpNeed);setBar('bGo','tGo',p.gold,p.goldNeed);setBar('bSm','tSm',p.smith,p.smithNeed);
+  $('floor').textContent='B'+((S.floor||1)-(floorUp?1:0))+'F';   // 演出が終わるまでは前の階のまま
   fitTop();
 }
 if(document.fonts)document.fonts.ready.then(()=>{if(S)fitTop()});
 function save(){
   const b=S.board.map(c=>c.map(t=>{const o=Object.assign({},t);o.dy=0;delete o.hit;delete o.wait;delete o.v;delete o.atkAnim;delete o.fresh;return o}));
-  ls.set(SAVE,JSON.stringify({turn:S.turn,score:S.score,kills:S.kills,p:S.p,board:b,q:modalQ.concat(modalKind?[modalKind]:[])}));
+  ls.set(SAVE,JSON.stringify({turn:S.turn,score:S.score,kills:S.kills,floor:S.floor,floorStart:S.floorStart,bossOut:S.bossOut,p:S.p,board:b,q:modalQ.concat(modalKind?[modalKind]:[])}));
 }
 function load(){
   const s=ls.get(SAVE);if(!s)return false;
-  try{const o=JSON.parse(s);S={turn:o.turn,score:o.score,kills:o.kills,p:o.p,board:o.board};
+  try{const o=JSON.parse(s);S={turn:o.turn,score:o.score,kills:o.kills,floor:o.floor||1,floorStart:o.floorStart||1,bossOut:o.bossOut??o.board.some(c=>c.some(t=>t&&t.boss)),p:o.p,board:o.board};
     S.board.forEach(c=>c.forEach(t=>{t.id=uid++;t.dy=0}));
     modalQ.length=0;(o.q||[]).forEach(k=>modalQ.push(k));return true}catch(e){return false}
 }
