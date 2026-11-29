@@ -20,7 +20,7 @@ h1{font-size:20px;margin:0;letter-spacing:.1em}
 img.ic{vertical-align:middle;display:inline-block}
 .bars{display:grid;grid-template-columns:1fr 1fr 1fr;gap:6px 8px}
 .bar{position:relative;height:33px;background:#0e0c12;border-radius:5px}
-.bar i{position:absolute;left:0;top:0;bottom:0;width:0;transition:width .3s .3s;border-radius:5px}
+.bar i{position:absolute;left:0;top:0;bottom:0;width:0;transition:width .3s;border-radius:5px}
 .bar.pulse{animation:pulse .3s}
 @keyframes pulse{0%{transform:scale(1)}35%{transform:scale(1.04);filter:brightness(1.7)}100%{transform:scale(1)}}
 #fx{position:fixed;left:0;top:0;width:100vw;height:100vh;pointer-events:none;z-index:5}
@@ -139,6 +139,7 @@ const SE={
   levelup(){[523,659,784,1047,1319].forEach((f,i)=>tone(f,.16,'square',.09,i*.08));tone(1568,.4,'triangle',.08,.42)},
   shop(){[0,.12].forEach(w=>{tone(988,.07,'square',.06,w);tone(1319,.2,'square',.06,w+.06)});tone(1760,.3,'sine',.06,.28)},
   smith(){[0,.22].forEach(w=>{tone(1250,.35,'square',.09,w);tone(1870,.3,'square',.05,w)})},
+  enemyAtk(){tone(330,.12,'square',.08,0,660)},
   pick(){tone(660,.06,'square',.08);tone(990,.12,'square',.08,.06)},
   boss(){tone(98,.8,'square',.12,0,65);tone(104,.8,'square',.08,0,68)},
   shuffle(){tone(300,.25,'square',.07,0,1200);tone(1200,.25,'square',.05,.12,300)},
@@ -189,6 +190,9 @@ let W=0,cs=0,dpr=1,FW=0,FH=0;
 const fxc=document.getElementById('fx'),fctx=fxc.getContext('2d');
 /* 演出：撃破エフェクト・パーティクル・バーへ飛ぶアイテム（画面座標） */
 const deaths=[],parts=[],flyers=[];let fxWait=0;
+/* 段階の進行：演出（落下・飛ぶアイテム・撃破）が終わるのを待ってから次へ */
+let phase=null,waiter=null;
+function waitThen(t,fn){waiter={t,fn}}
 function cellScreen(x,y){const r=cv.getBoundingClientRect();return {x:r.left+(x+.5)*cs,y:r.top+(y+.5)*cs}}
 function barTarget(id){const bar=document.getElementById(id).parentElement,em=bar.querySelector('em[data-ic]'),r=em.getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2,bar}}
 function addFlyer(kind,c,barId,delay){const s=cellScreen(c.x,c.y),t=barTarget(barId);
@@ -293,19 +297,38 @@ function resolve(){
   if(r.n>=8)S.score+=r.n*5;
   if(r.g==='sword'){if(r.kills.size)SE.kill();else SE.sword(r.n)}else SE[r.g]();
   path=[];
-  if(selfDmg)hurt(selfDmg,1.5);
-  // enemy phase
-  let total=0;
-  for(let x=0;x<N;x++)for(let y=0;y<N;y++){const t=tile(x,y);if(!t||t.t!=='enemy')continue;
+  if(selfDmg)hurt(selfDmg,1.5,200);
+  // 自分の手の演出（落下・吸収・撃破）が終わってから、敵のターンに進む
+  refill(fxWait);
+  idleInfo();
+  phase='player';waitThen(.3,enemyPhase);
+}
+/* ---------- 敵のターン（自分の手とは別の段階として見せる） ---------- */
+function enemyPhase(){
+  hud();   // 盾・薬・金貨で増えた分を、ここで一度バーに出す
+  const atk=[];
+  for(let x=0;x<N;x++)for(let y=0;y<N;y++){const t=tile(x,y);if(t&&t.t==='enemy'&&!t.fresh)atk.push(t)}
+  if(!atk.length||S.p.hp<=0){waitThen(.05,finishTurn);return}
+  phase='enemy';
+  waitThen(.45,()=>{atk.forEach(t=>t.atkAnim=1e-4);SE.enemyAtk();waitThen(.2,()=>enemyHit(atk))});
+}
+function enemyHit(atk){
+  const p=S.p;fxWait=0;let total=0,killed=false;
+  for(let x=0;x<N;x++)for(let y=0;y<N;y++){const t=tile(x,y);if(!t||!atk.includes(t))continue;
     if(t.trait==='regen'&&t.hp<t.maxHp)t.hp++;
     total+=t.atk;
-    if(p.thorns){t.hp-=p.thorns;t.hit=1;if(t.hp<=0)killEnemy(t,x,y)}
+    if(p.thorns){t.hp-=p.thorns;t.hit=1;if(t.hp<=0){killEnemy(t,x,y);killed=true}}
   }
-  if(total>0)hurt(total,2.5);
+  if(total>0)hurt(total,2.5,0);
+  hud();
+  if(killed)refill(fxWait);
+  waitThen(.5,finishTurn);
+}
+function finishTurn(){
+  const p=S.p;phase=null;
+  for(let x=0;x<N;x++)for(let y=0;y<N;y++){const t=tile(x,y);if(t)t.fresh=false}
   S.turn++;S.score++;
-  refill(fxWait);
   ensureMoves(true);
-  idleInfo();
   hud();
   if(p.hp<=0){gameOver();return}
   while(p.xp>=p.xpNeed){p.xp-=p.xpNeed;p.lv++;p.xpNeed=Math.round(p.xpNeed*1.3+2);modalQ.push('lv')}
@@ -313,10 +336,10 @@ function resolve(){
   while(p.smith>=p.smithNeed){p.smith-=p.smithNeed;p.smithNeed+=6;modalQ.push('smith')}
   save();hud();nextModal();
 }
-function hurt(n,row){
+function hurt(n,row,delay=200){
   const p=S.p,ab=Math.min(p.armor,n),loss=n-ab;p.armor-=ab;p.hp-=loss;
   if(loss>0){flash=1;shake=.4}
-  setTimeout(()=>loss>0?SE.hurt():SE.block(),row>2?380:200);
+  setTimeout(()=>loss>0?SE.hurt():SE.block(),delay);
   const items=[];if(ab)items.push(['shield','-'+ab,'#8fc0ff']);if(loss)items.push(['potion','-'+loss,'#ff6b6b']);
   items.forEach((it,i)=>floats.push({x:items.length>1?(i?3.3:1.7):2.5,y:row,icon:it[0],text:it[1],color:it[2],life:1.4,big:true}));
 }
@@ -328,9 +351,9 @@ function refill(wait=0){
     const col=[];for(let y=N-1;y>=0;y--){const t=S.board[x][y];if(t){col.push({t,oy:y})}}
     let y=N-1;for(const c of col){c.t.dy=(c.t.dy||0)+(c.oy-y);S.board[x][y]=c.t;y--}
     const miss=y+1;
-    for(;y>=0;y--){const t=makeTile(false);t.dy=-miss-0.3;S.board[x][y]=t;slots.push({x,y})}
+    for(;y>=0;y--){const t=makeTile(false);t.dy=-miss-0.3;t.fresh=true;S.board[x][y]=t;slots.push({x,y})}
   }
-  if(!bossPlaced&&slots.length){const s=slots[rnd(slots.length)];const b=makeEnemy(true);b.dy=S.board[s.x][s.y].dy;S.board[s.x][s.y]=b;
+  if(!bossPlaced&&slots.length){const s=slots[rnd(slots.length)];const b=makeEnemy(true);b.dy=S.board[s.x][s.y].dy;b.fresh=true;S.board[s.x][s.y]=b;
     floats.push({x:2.5,y:1.2,text:'BOSS!',color:'#e9a0ff',life:2,big:true});setTimeout(SE.boss,600)}
   if(wait)for(let x=0;x<N;x++)for(let y=0;y<N;y++){const t=S.board[x][y];if(t.dy<0)t.wait=wait}
 }
@@ -482,7 +505,7 @@ function hud(){
   setBar('bXp','tXp',p.xp,p.xpNeed);setBar('bGo','tGo',p.gold,p.goldNeed);setBar('bSm','tSm',p.smith,p.smithNeed);
 }
 function save(){
-  const b=S.board.map(c=>c.map(t=>{const o=Object.assign({},t);o.dy=0;delete o.hit;delete o.wait;delete o.v;return o}));
+  const b=S.board.map(c=>c.map(t=>{const o=Object.assign({},t);o.dy=0;delete o.hit;delete o.wait;delete o.v;delete o.atkAnim;delete o.fresh;return o}));
   ls.set(SAVE,JSON.stringify({turn:S.turn,score:S.score,kills:S.kills,p:S.p,board:b,q:modalQ.concat(modalKind?[modalKind]:[])}));
 }
 function load(){
@@ -635,11 +658,15 @@ function frame(now){
       const sel=inPath.has(x*N+y);
       const dim=g&&grp(t.t)!==g;
       ctx.globalAlpha=dim?.35:1;
+      let ak=0;if(t.atkAnim>0){t.atkAnim+=dt;ak=Math.sin(Math.PI*Math.min(1,t.atkAnim/.4));if(t.atkAnim>=.4)t.atkAnim=0}
+      ctx.save();if(ak){const c0=px+cs/2,c1=py+cs/2,k=1+.28*ak;ctx.translate(c0,c1+cs*.08*ak);ctx.scale(k,k);ctx.translate(-c0,-c1)}
       rr(px+3,py+3,cs-6,cs-6,cs*.14);ctx.fillStyle=BG[t.t];ctx.fill();
       if(sel){ctx.lineWidth=4.5;ctx.strokeStyle=LINK[g];ctx.stroke()}
       if(t.hit){ctx.fillStyle=`rgba(255,60,60,${t.hit*.5})`;ctx.fill();t.hit=Math.max(0,t.hit-dt*2.5)}
       if(t.t==='enemy')drawEnemy(t,px+cs/2,py+cs/2,cs,ev&&ev.kills.has(t.id));
       else DRAW[t.t](px+cs/2,py+cs/2,cs);
+      if(ak){rr(px+3,py+3,cs-6,cs-6,cs*.14);ctx.fillStyle=`rgba(255,70,50,${.45*ak})`;ctx.fill()}
+      ctx.restore();
       ctx.globalAlpha=1;
     }
     if(path.length>1){
@@ -678,7 +705,8 @@ function frame(now){
      DRAW[f.kind](x,y,sz);
      if(p>=1){flyers.splice(i,1);f.bar.classList.remove('pulse');void f.bar.offsetWidth;f.bar.classList.add('pulse')}}
    fctx.globalAlpha=1;ctx=old}
-  busy=moving;
+  if(waiter&&!moving&&!flyers.length&&!deaths.length){waiter.t-=dt;if(waiter.t<=0){const f=waiter.fn;waiter=null;f()}}
+  busy=moving||!!phase;
   requestAnimationFrame(frame);
 }
 
