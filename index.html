@@ -128,9 +128,22 @@ const modalQ=[];
 const MUTE='chaincrawl_mute_v1';
 let AC=null,muted=ls.get(MUTE)==='1';
 function ac(){
-  if(!AC){try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){return null}}
-  if(AC.state==='suspended')AC.resume();return AC;
+  if(!AC){
+    // iPhone：消音スイッチが入っていても鳴るようにする（iOS 17 以降の Safari／ホーム画面から開いたアプリ）
+    try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
+    try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){return null}
+  }
+  // iPhone では 'suspended' のほか 'interrupted' もあるので、'running' 以外はすべて resume
+  if(AC.state!=='running'){try{const r=AC.resume();if(r&&r.catch)r.catch(()=>{})}catch(e){}}
+  return AC;
 }
+/* 音を使える状態にする。ホーム画面から開いたアプリでは、触った時に無音を1回鳴らさないと解除されないことがある */
+let unlocked=false;
+function audioUnlock(){if(muted&&unlocked)return;const a=ac();if(!a||unlocked)return;
+  try{const b=a.createBuffer(1,1,22050),src=a.createBufferSource();src.buffer=b;src.connect(a.destination);src.start(0);unlocked=true}catch(e){}}
+for(const ev of ['pointerdown','pointerup','touchstart','touchend','click','keydown'])window.addEventListener(ev,audioUnlock,{passive:true});
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&AC)ac()});
+window.addEventListener('pageshow',()=>{if(AC)ac()});
 function tone(f,dur,type='square',vol=.12,when=0,to=0){
   if(muted)return;const a=ac();if(!a)return;const t=a.currentTime+when;
   const o=a.createOscillator(),g=a.createGain();o.type='square';o.frequency.setValueAtTime(f,t);
