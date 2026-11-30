@@ -166,6 +166,13 @@ function keepAlive(){if(muted||document.hidden)return;
     keepEl.setAttribute('playsinline','');keepEl.setAttribute('x-webkit-airplay','deny')}
   if(keepEl.paused){const r=keepEl.play();if(r&&r.catch)r.catch(()=>{})}}
 function keepStop(){if(keepEl&&!keepEl.paused)keepEl.pause()}
+/* 試合を始めるとき（ボタンを押した瞬間）に、音の仕組みを作り直す。
+   iPhone ではタイトル画面などで長く無音だと、音の仕組みが止まったまま戻らないことがあるため */
+function audioReset(){
+  try{if(AC){AC.close()}}catch(e){}AC=null;unlocked=false;
+  if(keepEl){try{keepEl.pause()}catch(e){}keepEl=null}
+  audioUnlock();keepAlive();
+}
 for(const ev of ['pointerdown','pointerup','touchstart','touchend','click','keydown'])window.addEventListener(ev,()=>{audioUnlock();keepAlive()},{passive:true});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)keepStop();else if(AC)ac()});
 window.addEventListener('pageshow',()=>{if(AC)ac()});
@@ -286,6 +293,7 @@ function cellAt(e,strict){
   return {x,y};
 }
 cv.addEventListener('pointerdown',e=>{
+  if(AC&&AC.state!=='running')audioReset();
   if(busy||modalOpen())return;
   const c=cellAt(e,false);if(!c)return;
   cv.setPointerCapture(e.pointerId);dragging=true;path=[c];preview();SE.link(1);
@@ -536,7 +544,7 @@ function gameOver(){
 <div>FLOOR <b>B${S.floor||1}F</b></div><div>LV <b>${S.p.lv}</b></div><div>TURN <b>${S.turn}</b></div>
 <div>${ic('enemy',1,28)}<b>×${S.kills}</b></div></div>
 <button class="choice c" id="again">RETRY</button><button class="choice c" id="toTitle">TITLE</button>`);
-  $('again').onclick=newGame;
+  $('again').onclick=()=>{audioReset();newGame()};
   $('toTitle').onclick=()=>{closeModal();showTitle(rk)};
 }
 function showTitle(hi=-1){
@@ -548,9 +556,9 @@ function showTitle(hi=-1){
   $('title').classList.remove('off');
 }
 function hideTitle(){$('title').classList.add('off')}
-$('tContinue').onclick=()=>{hideTitle();floats.push({x:2.5,y:2.5,text:'CONTINUE',color:'#ddd',life:1.5,big:true});nextModal()};
+$('tContinue').onclick=()=>{audioReset();hideTitle();floats.push({x:2.5,y:2.5,text:'CONTINUE',color:'#ddd',life:1.5,big:true});nextModal()};
 $('tStart').onclick=()=>{
-  const go=()=>{SE.start();hideTitle();newGame();if(!ls.get(SEEN)){ls.set(SEEN,'1');showHelp()}};
+  const go=()=>{audioReset();SE.start();hideTitle();newGame();if(!ls.get(SEEN)){ls.set(SEEN,'1');showHelp()}};
   if(S&&ls.get(SAVE)){openModal(`<h2>NEW GAME?</h2><button class="choice c" id="y">YES</button><button class="choice c" id="n">NO</button>`);
     $('y').onclick=go;$('n').onclick=closeModal}else go();
 };
