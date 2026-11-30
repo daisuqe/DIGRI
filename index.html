@@ -55,6 +55,8 @@ button:hover{background:#2d2638}
 .grid div{display:flex;align-items:center;gap:6px}
 .grid b{font-size:18px}
 .sep{border:0;border-top:1px solid #3a3346;margin:10px 0}
+#box.help .hhead{position:sticky;top:-18px;z-index:1;background:var(--panel);margin:-18px -18px 6px;padding:14px 12px 10px 18px;justify-content:space-between}
+.xbtn{font-size:24px;line-height:1;padding:4px 12px}
 #box.help,#box .jp{font-family:system-ui,"Hiragino Sans","Yu Gothic UI",sans-serif}
 #box .jp{font-size:16px;line-height:1.8;margin:4px 0 12px;text-align:center}
 .newrank{color:var(--gold);font-size:22px;text-align:center;margin:0 0 10px}
@@ -126,12 +128,16 @@ const modalQ=[];
 
 /* ---------- sound (Web Audio で合成) ---------- */
 const MUTE='chaincrawl_mute_v1';
-let AC=null,muted=ls.get(MUTE)==='1';
+let MASTER=null,lastCT=-1,lastWall=0,audioStale=false,AC=null,muted=ls.get(MUTE)==='1';
 function ac(){
   if(!AC){
     // iPhone：消音スイッチが入っていても鳴るようにする（iOS 17 以降の Safari／ホーム画面から開いたアプリ）
     try{if(navigator.audioSession)navigator.audioSession.type='playback'}catch(e){}
     try{AC=new (window.AudioContext||window.webkitAudioContext)()}catch(e){return null}
+    MASTER=AC.createGain();MASTER.gain.value=.8;
+    const comp=AC.createDynamicsCompressor();comp.threshold.value=-14;comp.knee.value=10;comp.ratio.value=6;comp.attack.value=.003;comp.release.value=.15;
+    MASTER.connect(comp);comp.connect(AC.destination);
+    lastCT=-1;lastWall=0;audioStale=false;
   }
   // iPhone では 'suspended' のほか 'interrupted' もあるので、'running' 以外はすべて resume
   if(AC.state!=='running'){try{const r=AC.resume();if(r&&r.catch)r.catch(()=>{})}catch(e){}}
@@ -146,14 +152,14 @@ function audioUnlock(){if(muted&&unlocked)return;const a=ac();if(!a||unlocked)re
 let keepEl=null;
 /* 声：一瞬上がって「ギャ」、少し下がりながら伸びて「ー」、最後に落ちる。速い揺れ（ビブラート）付き */
 function voice(f,dur,when,vol){
-  if(muted)return;const a=ac();if(!a)return;const t=a.currentTime+when;
+  if(muted)return;const a=ac();if(!a||a.state!=='running'||audioStale)return;const t=a.currentTime+when;
   const o=a.createOscillator(),g=a.createGain(),lfo=a.createOscillator(),lg=a.createGain();o.type='square';
   o.frequency.setValueAtTime(f*.85,t);o.frequency.exponentialRampToValueAtTime(f*1.3,t+.05);
   o.frequency.exponentialRampToValueAtTime(f*1.12,t+dur*.7);o.frequency.exponentialRampToValueAtTime(f*.55,t+dur);
   lfo.frequency.value=13+Math.random()*5;lg.gain.value=f*.07;lfo.connect(lg);lg.connect(o.frequency);
   g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol*.7,t+.015);
   g.gain.setValueAtTime(vol*.7,t+dur*.75);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
-  o.connect(g);g.connect(a.destination);o.start(t);lfo.start(t);o.stop(t+dur+.03);lfo.stop(t+dur+.03);
+  o.connect(g);g.connect(MASTER);o.start(t);lfo.start(t);o.stop(t+dur+.03);lfo.stop(t+dur+.03);
 }
 function silentWavURL(){const sr=8000,n=sr,b=new ArrayBuffer(44+n*2),v=new DataView(b);
   const w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
@@ -169,19 +175,19 @@ function keepStop(){if(keepEl&&!keepEl.paused)keepEl.pause()}
 /* 試合を始めるとき（ボタンを押した瞬間）に、音の仕組みを作り直す。
    iPhone ではタイトル画面などで長く無音だと、音の仕組みが止まったまま戻らないことがあるため */
 function audioReset(){
-  try{if(AC){AC.close()}}catch(e){}AC=null;unlocked=false;
+  try{if(AC){AC.close()}}catch(e){}AC=null;MASTER=null;unlocked=false;
   if(keepEl){try{keepEl.pause()}catch(e){}keepEl=null}
   audioUnlock();keepAlive();
 }
-for(const ev of ['pointerdown','pointerup','touchstart','touchend','click','keydown'])window.addEventListener(ev,()=>{audioUnlock();keepAlive()},{passive:true});
+for(const ev of ['pointerdown','pointerup','touchstart','touchend','click','keydown'])window.addEventListener(ev,()=>{if(AC&&(AC.state!=='running'||audioStale))audioReset();else{audioUnlock();keepAlive()}},{passive:true});
 document.addEventListener('visibilitychange',()=>{if(document.hidden)keepStop();else if(AC)ac()});
 window.addEventListener('pageshow',()=>{if(AC)ac()});
 function tone(f,dur,type='square',vol=.12,when=0,to=0){
-  if(muted)return;const a=ac();if(!a)return;const t=a.currentTime+when;
+  if(muted)return;const a=ac();if(!a||a.state!=='running'||audioStale)return;const t=a.currentTime+when;
   const o=a.createOscillator(),g=a.createGain();o.type='square';o.frequency.setValueAtTime(f,t);
   if(to)o.frequency.exponentialRampToValueAtTime(to,t+dur);
   g.gain.setValueAtTime(vol*.7,t);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
-  o.connect(g);g.connect(a.destination);o.start(t);o.stop(t+dur+.03);
+  o.connect(g);g.connect(MASTER);o.start(t);o.stop(t+dur+.03);
 }
 const SCALE=[0,2,4,7,9,12,14,16,19,21,24,26,28,31,33,36];
 const SE={
@@ -300,8 +306,8 @@ cv.addEventListener('pointerdown',e=>{
 });
 cv.addEventListener('pointermove',e=>{
   if(!dragging)return;
-  // 盤面の上下に1マス分以上はなれたら（左右は盤面の外に出たら）、なぞりを取り消す
-  {const r=cv.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top-cs||e.clientY>r.bottom+cs){
+  // 盤面の上下左右に1マス分以上はなれたら、なぞりを取り消す
+  {const r=cv.getBoundingClientRect();if(e.clientX<r.left-cs||e.clientX>r.right+cs||e.clientY<r.top-cs||e.clientY>r.bottom+cs){
     dragging=false;path=[];idleInfo();SE.cancel();try{cv.releasePointerCapture(e.pointerId)}catch(_){}return}}
   const c=cellAt(e,true);if(!c)return;
   const last=path[path.length-1];
@@ -558,7 +564,7 @@ function showTitle(hi=-1){
 function hideTitle(){$('title').classList.add('off')}
 $('tContinue').onclick=()=>{audioReset();hideTitle();floats.push({x:2.5,y:2.5,text:'CONTINUE',color:'#ddd',life:1.5,big:true});nextModal()};
 $('tStart').onclick=()=>{
-  const go=()=>{audioReset();SE.start();hideTitle();newGame();if(!ls.get(SEEN)){ls.set(SEEN,'1');showHelp()}};
+  const go=()=>{audioReset();SE.start();hideTitle();newGame()};
   if(S&&ls.get(SAVE)){openModal(`<h2>NEW GAME?</h2><button class="choice c" id="y">YES</button><button class="choice c" id="n">NO</button>`);
     $('y').onclick=go;$('n').onclick=closeModal}else go();
 };
@@ -567,7 +573,7 @@ function showHelp(){
   const T=(k,f=1)=>ic(k,f,30),A='<span class="ar">→</span>';
   const C=(c,t)=>`<b style="color:${c}">${t}</b>`;
   const H=t=>`<div class="hh">${t}</div>`;
-  openModal(`<h2>遊び方</h2>
+  openModal(`<h2 class="hhead">遊び方<button class="xbtn" id="cl" aria-label="閉じる">×</button></h2>
 ${H('■ 目的')}
 <div class="row">地下 <b>B1F</b> からスタート。敵を倒しながら、できるだけ深く潜ってスコアを稼ぎます。HP が 0 になると終わりです。</div>
 ${H('■ つなぐ')}
@@ -606,8 +612,7 @@ ${H('■ 強化の見かた')}
 <div class="row">今の能力は <b>STATS</b> ボタンで見られます。</div>
 ${H('■ スコアと記録')}
 <div class="row">敵を倒す、金貨を集める、ターンを進める、8つ以上つなぐ、でスコアが増えます。ボスは高得点です。</div>
-<div class="row">毎ターン自動で保存されます。<b>TITLE</b> でタイトルに戻っても、<b>CONTINUE</b> で続きから遊べます。ゲームオーバーになると、上位5位までがランキングに残ります。</div>
-<button class="choice c" id="cl">OK</button>`,'help');
+<div class="row">毎ターン自動で保存されます。<b>TITLE</b> でタイトルに戻っても、<b>CONTINUE</b> で続きから遊べます。ゲームオーバーになると、上位5位までがランキングに残ります。</div>`,'help');
   $('cl').onclick=()=>{closeModal();nextModal()};
 }
 function showStats(){
@@ -640,7 +645,9 @@ function hud(){
   // 危険：HP が赤、または次の敵の攻撃で負ける（防御＋HP ≦ 盤面の敵の攻撃の合計）
   let atkSum=0;for(let x=0;x<N;x++)for(let y=0;y<N;y++){const t=tile(x,y);if(t&&t.t==='enemy')atkSum+=t.atk}
   danger=p.hp>0&&(hr<=.25||atkSum>=p.hp+p.armor);
-  if(danger){if(!dangerWarned&&!phase){SE.warn();dangerWarned=true}}else dangerWarned=false;   // 危険になった最初のターンだけ鳴らす$('bHp').parentElement.classList.toggle('danger',danger);setBar('bAr','tAr',p.armor,p.maxArmor);
+  if(danger){if(!dangerWarned&&!phase){SE.warn();dangerWarned=true}}else dangerWarned=false;   // 危険になった最初のターンだけ鳴らす
+  $('bHp').parentElement.classList.toggle('danger',danger);
+  setBar('bAr','tAr',p.armor,p.maxArmor);
   setBar('bXp','tXp',p.xp,p.xpNeed);setBar('bGo','tGo',p.gold,p.goldNeed);setBar('bSm','tSm',p.smith,p.smithNeed);
   $('floor').textContent='B'+((S.floor||1)-(floorUp?1:0))+'F';   // 演出が終わるまでは前の階のまま
   fitTop();
@@ -901,6 +908,11 @@ function frame(now){
      if(p>=1){flyers.splice(i,1);f.bar.classList.remove('pulse');void f.bar.offsetWidth;f.bar.classList.add('pulse');SE.absorb()}}
    fctx.globalAlpha=1;ctx=old}
   if(waiter&&!moving&&!flyers.length&&!deaths.length&&!slashes.length){waiter.t-=dt;if(waiter.t<=0){const f=waiter.fn;waiter=null;f()}}
+  if(AC&&!document.hidden){
+    if(AC.state!=='running'){try{const r=AC.resume();if(r&&r.catch)r.catch(()=>{})}catch(e){}}
+    else if(AC.currentTime!==lastCT){lastCT=AC.currentTime;lastWall=now;audioStale=false}
+    else if(now-lastWall>700)audioStale=true;   // 次に触ったとき作り直す
+  }
   busy=moving||!!phase;
   requestAnimationFrame(frame);
 }
