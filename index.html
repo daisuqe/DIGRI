@@ -144,6 +144,17 @@ function audioUnlock(){if(muted&&unlocked)return;const a=ac();if(!a||unlocked)re
 /* iPhone の消音スイッチ対策：聞こえない音を <audio> でずっと流し、ページを「再生中」に保つ。
    効果音だけだと、1音鳴ったあと消音スイッチに従って黙ってしまうため */
 let keepEl=null;
+/* 声：一瞬上がって「ギャ」、少し下がりながら伸びて「ー」、最後に落ちる。速い揺れ（ビブラート）付き */
+function voice(f,dur,when,vol){
+  if(muted)return;const a=ac();if(!a)return;const t=a.currentTime+when;
+  const o=a.createOscillator(),g=a.createGain(),lfo=a.createOscillator(),lg=a.createGain();o.type='square';
+  o.frequency.setValueAtTime(f*.85,t);o.frequency.exponentialRampToValueAtTime(f*1.3,t+.05);
+  o.frequency.exponentialRampToValueAtTime(f*1.12,t+dur*.7);o.frequency.exponentialRampToValueAtTime(f*.55,t+dur);
+  lfo.frequency.value=13+Math.random()*5;lg.gain.value=f*.07;lfo.connect(lg);lg.connect(o.frequency);
+  g.gain.setValueAtTime(.0001,t);g.gain.exponentialRampToValueAtTime(vol*.7,t+.015);
+  g.gain.setValueAtTime(vol*.7,t+dur*.75);g.gain.exponentialRampToValueAtTime(.0001,t+dur);
+  o.connect(g);g.connect(a.destination);o.start(t);lfo.start(t);o.stop(t+dur+.03);lfo.stop(t+dur+.03);
+}
 function silentWavURL(){const sr=8000,n=sr,b=new ArrayBuffer(44+n*2),v=new DataView(b);
   const w=(o,t)=>{for(let i=0;i<t.length;i++)v.setUint8(o+i,t.charCodeAt(i))};
   w(0,'RIFF');v.setUint32(4,36+n*2,true);w(8,'WAVE');w(12,'fmt ');v.setUint32(16,16,true);v.setUint16(20,1,true);v.setUint16(22,1,true);
@@ -171,10 +182,13 @@ const SE={
   unlink(){tone(300,.07,'square',.05,0,200)},
   cancel(){tone(220,.12,'triangle',.12,0,110)},
   hit(){tone(1700,.05,'square',.06,0,500);tone(300,.08,'square',.06,.02,120)},
+  // 敵の断末魔「ギャ！」：一瞬上がってすぐ落ちる短い声。1体ごとに高さと出だしを少しずらし、複数いれば別々の声に聞こえる
+  cry(boss){const f=(boss?480:850)*(.8+Math.random()*.45),w=Math.random()*.15,L=(boss?.45:.18)*(.85+Math.random()*.3);
+    const V=boss?.5:.18;voice(f,L,w,.086*V);voice(f*2.01,L,w,.033*V)},   // 小さな生き物の甲高い「ギャー」：上の声に少しずらした倍音を重ねて鼻にかかった感じに
   zip(d){tone(500,Math.max(.08,d),'square',.05,0,2400)},                                   // 閃光が走る
   touch(i){tone(988*Math.pow(2,Math.min(i,12)/12),.045,'square',.04)},                      // 閃光が敵に触れる（だんだん高く）
   charge(){tone(180,.5,'square',.06,0,1400);tone(360,.5,'square',.03,0,2800)},              // 爆発前のため
-  explode(){tone(160,.45,'square',.14,0,40);tone(90,.5,'square',.1,.02,30);tone(1200,.12,'square',.06,0,300);tone(800,.2,'square',.05,.05,150)}, // 一斉爆発
+  explode(){tone(160,.45,'square',.195,0,40);tone(90,.5,'square',.143,.02,30);tone(1200,.12,'square',.087,0,300);tone(800,.2,'square',.073,.05,150)}, // 一斉爆発
   warn(){tone(880,.1,'square',.06);tone(660,.14,'square',.06,.14)},                         // 危険になった
   arrive(){tone(784,.15,'square',.07);tone(1047,.3,'square',.07,.12)},                      // 次の階に着いた
   absorb(){const t=performance.now();if(t-(SE._ab||0)<45)return;SE._ab=t;tone(1200,.05,'square',.035,0,1800)}, // バーに吸い込まれた
@@ -329,7 +343,7 @@ function killEnemy(t,x,y,deferred,hpBefore){
   if(t.boss){S.floor=(S.floor||1)+1;S.floorStart=S.turn+1;S.bossOut=false;floorUp=true}
   const d={t:Object.assign({},t,{dead:true,hit:0}),x,y,age:0,xp};
   if(deferred){d.wait=true;d.alive=Object.assign({},t,{hp:hpBefore,dead:false,hit:0})}   // 閃光が届くまで生きた姿で待つ
-  else addFloat(x,y,'EXP +'+xp,'#ff7a7a');
+  else{addFloat(x,y,'EXP +'+xp,'#ff7a7a');SE.cry(t.boss)}
   deaths.push(d);fxWait=Math.max(fxWait,.42);
   S.board[x][y]=null;
   return d;
@@ -356,7 +370,7 @@ function resolve(){
       if(t.trait==='thorn')selfDmg++;
       if(t.hp<=0){const dd=killEnemy(t,c.x,c.y,true,before);
         {const ti=tg.length;evs[i]=()=>{dd.glow=true;spark(c,false);SE.touch(ti)}}tg.push(dd);
-        fins.push(()=>{dd.wait=false;dd.glow=false;dd.age=.2;dd.big=true;boom(c);addFloat(c.x,c.y-.3,'-'+d,'#ffb35c');addFloat(c.x,c.y,'EXP +'+dd.xp,'#ff7a7a')});kills++}
+        fins.push(()=>{dd.wait=false;dd.glow=false;dd.age=.2;dd.big=true;boom(c);SE.cry(dd.t.boss);addFloat(c.x,c.y-.3,'-'+d,'#ffb35c');addFloat(c.x,c.y,'EXP +'+dd.xp,'#ff7a7a')});kills++}
       else{t.pend={hp:before};
         {const ti=tg.length;evs[i]=()=>{t.glow=true;spark(c,false);SE.touch(ti)}}tg.push(t);
         fins.push(()=>{delete t.pend;delete t.glow;delete t.glowBoost;t.hit=1;spark(c,true);addFloat(c.x,c.y-.3,'-'+d,'#ffb35c')})}
